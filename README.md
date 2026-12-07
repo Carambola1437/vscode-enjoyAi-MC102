@@ -249,6 +249,14 @@ Linux：`sudo apt install gcc-arm-none-eabi`，或解压 ARM 官方 10.3-2021.10
 
 `clangd.path` 指向 `~/.mc102/bin/clangd.exe`；若装了 LLVM，可删掉这行让它走 PATH。
 
+想确认补全到底通不通，绕开 VS Code 直接问 clangd：
+
+```bash
+python scripts/check_clangd.py 你的项目目录
+```
+
+正常会打印 `候选数量: 43` 和一堆 `set_motor(...)` / `set_RGB(...)`。若这里能出结果而 VS Code 里不出，就是编辑器侧的问题（扩展没启用 / 没 Reload Window / 工作区不是项目根目录）。
+
 **没有代码补全**
 本项目只用 clangd（`clangd.enable: true`、`clangd.detectExtensionConflicts: false`），不依赖 MS C/C++ 扩展。逐条检查：
 
