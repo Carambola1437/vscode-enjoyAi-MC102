@@ -14,9 +14,11 @@ MC102 官方只提供积木界面。本工具复用其自带的 ARM 工具链，
 
 | 依赖 | 说明 |
 |---|---|
-| **WhalesBot Block Studio** | **必须**。提供编译器、预编译库 `libpw.a`、头文件。默认装在 `C:\WhalesBot\Block Studio` |
+| **WhalesBot Block Studio 资产** | **必须**。提供编译器、预编译库 `libpw.a`、头文件。默认装在 `C:\WhalesBot\Block Studio`（Linux 见下） |
 | VS Code | 1.75+ |
 | Python 3.8+ | 编译脚本用，需在 `PATH` 里（`python --version` 能跑通） |
+
+支持 **Windows / Linux**（macOS 未实测）。扩展和构建脚本都按平台自动切换路径、盘符与可执行文件后缀。
 
 可选：
 
@@ -33,8 +35,8 @@ MC102 官方只提供积木界面。本工具复用其自带的 ARM 工具链，
 
 从 [Releases](../../releases) 下载最新的 `mc102-tools-x.y.z.vsix`，然后任选一种：
 
-```powershell
-code --install-extension mc102-tools-1.1.4.vsix --force
+```bash
+code --install-extension mc102-tools-1.2.0.vsix --force
 ```
 
 或 VS Code 里：`Ctrl+Shift+P` → `Extensions: Install from VSIX...` → 选文件。
@@ -49,6 +51,76 @@ code --install-extension mc102-tools-1.1.4.vsix --force
 
 - 设置环境变量 `MC102_HOME` 指向安装目录
 - 或 VS Code 设置里填 `mc102.toolchainPath`
+
+---
+
+## Linux
+
+Block Studio 只有 Windows 版，所以 Linux 上要**手动凑齐两样东西**：资产目录 + 交叉编译器。
+
+### 1. 搬资产目录
+
+从任意一台装了 Block Studio 的 Windows 机器复制整个安装目录（约 12 MB 有效，含 `libpw.a` 与头文件）到 Linux：
+
+```bash
+# Windows 侧打包
+scp -r "C:/WhalesBot/Block Studio" user@linux:/tmp/bs
+
+# Linux 侧放置
+sudo mkdir -p /opt/whalesbot
+sudo cp -r /tmp/bs/* /opt/whalesbot/
+```
+
+目录必须包含 `AI_Module_GCC/MC_902P/AT32Gcc/libpw.a`。放在 `/opt/whalesbot`、`/opt/WhalesBot`、`/usr/local/whalesbot`、`~/whalesbot` 任一处都能自动识别；否则：
+
+```bash
+export MC102_HOME=/你的/路径           # 写进 ~/.bashrc 长期生效
+```
+
+### 2. 装交叉编译器
+
+Windows 上用的是 Block Studio 自带的 `arm-none-eabi-gcc 10.3.1`。Linux 有两种选择：
+
+```bash
+# 方式 A：发行版包（快，版本可能更新）
+sudo apt install gcc-arm-none-eabi binutils-arm-none-eabi
+
+# 方式 B：与官方一致的 10.3-2021.10（推荐，行为完全对齐）
+wget https://developer.arm.com/-/media/Files/downloads/gnu-rm/10.3-2021.10/\
+gcc-arm-none-eabi-10.3-2021.10-x86_64-linux.tar.bz2
+sudo tar xjf gcc-arm-none-eabi-10.3-2021.10-x86_64-linux.tar.bz2 -C /opt
+export PATH=/opt/gcc-arm-none-eabi-10.3-2021.10/bin:$PATH
+```
+
+验证：
+
+```bash
+arm-none-eabi-gcc --version     # 应输出 10.3.1 或更新
+```
+
+> Linux 下**不**使用 Block Studio 自带的 `arm_gcc_10`（那是 Windows 的 `.exe`）。构建脚本会先查 `PATH`，找不到才回退到 bundled 目录。
+
+### 3. 烧写
+
+Linux 没有盘符，用挂载点：
+
+```bash
+lsblk                           # 找到控制器 U 盘，如 /dev/sdb1
+sudo mkdir -p /media/$USER/WHALES
+sudo mount /dev/sdb1 /media/$USER/WHALES
+
+python tools/build.py -s src/user_main.c -f /media/$USER/WHALES -n RunA
+```
+
+VS Code 里点烧写时，弹框填挂载点路径（默认 `/media/<user>/WHALES`）。
+
+### 4. clangd
+
+```bash
+sudo apt install clangd          # 或从 llvm.org 下 tarball
+```
+
+项目生成时若 `~/.mc102/bin/clangd` 不存在，`clangd.path` 这一行不会写入，扩展直接用 PATH 里的 clangd。
 
 ---
 
@@ -113,6 +185,7 @@ void user_main()
 控制器用 USB 连电脑，会出现一个 U 盘（`Whales Flash Robot Disk`）。
 
 `Ctrl+Shift+P` → `MC102: 编译并烧写到 U 盘`，输入盘符（如 `E`）和程序名（如 `RunA`）。
+Linux 上输入挂载点（如 `/media/you/WHALES`），见 [Linux](#linux) 一节。
 
 或者手动把 `out/Run.bin` 拷到 U 盘改名。之后在控制器「文件」菜单里选中运行。
 
@@ -124,16 +197,20 @@ void user_main()
 
 ```bash
 # 新建
-python cli/mc102.py new 我的小车 --dir D:\robot --template motor
+python cli/mc102.py new 我的小车 --dir /home/u/robot --template motor
+python cli/mc102.py new 我的小车 --dir D:\robot   --template motor
 
 # 编译
-python cli/mc102.py build -p D:\robot\我的小车
+python cli/mc102.py build -p /home/u/robot/我的小车
 
-# 编译并拷入 E 盘
-python cli/mc102.py flash -p D:\robot\我的小车 -d E -n RunA
+# 编译并写入控制器
+python cli/mc102.py flash -p /home/u/robot/我的小车 -d E                  # Windows
+python cli/mc102.py flash -p /home/u/robot/我的小车 -d /media/u/WHALES     # Linux
 ```
 
 模板：`blank` / `motor` / `sensor` / `line`
+
+Linux 上把 `python` 换成 `python3`。
 
 ---
 
@@ -161,8 +238,16 @@ MC102 的官方 IDE 在编译时执行 `pymake.py`，流程是：
 **`找不到 WhalesBot Block Studio 工具链`**
 设置 `MC102_HOME` 环境变量指向安装目录，重启终端。
 
+**`找不到 arm-none-eabi-gcc`**
+Linux：`sudo apt install gcc-arm-none-eabi`，或解压 ARM 官方 10.3-2021.10 到 `/opt` 并加入 `PATH`。Windows：确认 Block Studio 安装完整。
+
+**`目标目录不存在`（烧写时）**
+控制器 U 盘没挂载或盘符不对。Windows 看「此电脑」里的盘符；Linux `lsblk` 看设备并 `mount` 到某个目录。
+
 **`ModuleNotFoundError: pyzipper`**
-脚本会自动 `pip install`。若失败，手动执行 `python -m pip install pyzipper`。
+脚本会自动 `pip install`。若失败，手动执行 `python -m pip install pyzipper`（Linux 用 `python3 -m pip`）。
+
+`clangd.path` 指向 `~/.mc102/bin/clangd.exe`；若装了 LLVM，可删掉这行让它走 PATH。
 
 **没有代码补全**
 本项目只用 clangd（`clangd.enable: true`、`clangd.detectExtensionConflicts: false`），不依赖 MS C/C++ 扩展。逐条检查：
@@ -172,9 +257,7 @@ MC102 的官方 IDE 在编译时执行 `pymake.py`，流程是：
 3. 项目根目录有 `.vscode/settings.json`、`.clangd`、`compile_commands.json`
 4. `Ctrl+Shift+P` → `clangd: Show logs`，看是否报 `clangd not found`
 5. 状态栏出现 `clangd: idle` 或 `indexing` 才算跑起来
-6. 索引落在 `%LOCALAPPDATA%\clangd\index\`（Windows）或 `~/.cache/clangd/index/`
-
-`clangd.path` 指向 `~/.mc102/bin/clangd.exe`；若装了 LLVM，可删掉这行让它走 PATH。
+6. 索引落在 `%LOCALAPPDATA%\clangd\index\`（Windows）或 `~/.cache/clangd/index/`（Linux）
 
 **编译报错 `multiple definition of 'user_main'`**
 `libpw.a` 里自带一个 `user_main.o`，链接时必须剔除。`cli/builder.py` 已处理；如果你改过链接列表，注意排除它。

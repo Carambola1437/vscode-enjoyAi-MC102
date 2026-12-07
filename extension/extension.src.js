@@ -6,7 +6,16 @@ const os = require('os');
 const BUILDER_PY = __BUILDER_PY__;
 const TEMPLATE_C = __TEMPLATE_C__;
 
-const DEFAULT_HOME = 'C:/WhalesBot/Block Studio';
+const IS_WIN = process.platform === 'win32';
+const PY = IS_WIN ? 'python' : 'python3';
+
+const DEFAULT_HOMES = IS_WIN
+  ? ['C:/WhalesBot/Block Studio',
+     'C:/Program Files/WhalesBot/Block Studio',
+     'C:/Program Files (x86)/WhalesBot/Block Studio',
+     'D:/WhalesBot/Block Studio']
+  : ['/opt/whalesbot', '/opt/WhalesBot', '/usr/local/whalesbot',
+     path.join(os.homedir(), 'whalesbot'), path.join(os.homedir(), 'WhalesBot')];
 
 const INCLUDES = [
   'Inc/user', 'Inc/control', 'Inc/externlib', 'Inc',
@@ -50,18 +59,32 @@ function norm(p) {
   return p.replace(/\\/g, '/');
 }
 
+function which(cmd) {
+  const exts = IS_WIN ? ['.exe', ''] : [''];
+  for (const dir of (process.env.PATH || '').split(path.delimiter)) {
+    if (!dir) continue;
+    for (const e of exts) {
+      const f = path.join(dir, cmd + e);
+      try {
+        if (fs.statSync(f).isFile()) return f;
+      } catch (err) { /* ignore */ }
+    }
+  }
+  return null;
+}
+
 function resolveHome() {
   const cfg = vscode.workspace.getConfiguration('mc102');
   const custom = cfg.get('toolchainPath');
   const cands = [];
   if (custom) cands.push(custom);
   if (process.env.MC102_HOME) cands.push(process.env.MC102_HOME);
-  cands.push(DEFAULT_HOME,
-    'C:/Program Files/WhalesBot/Block Studio',
-    'C:/Program Files (x86)/WhalesBot/Block Studio',
-    'D:/WhalesBot/Block Studio');
+  cands.push.apply(cands, DEFAULT_HOMES);
   for (const c of cands) {
-    if (c && fs.existsSync(path.join(c, 'AI_Module_GCC'))) return norm(c);
+    if (!c) continue;
+    if (fs.existsSync(path.join(c, 'AI_Module_GCC', 'MC_902P', 'AT32Gcc', 'libpw.a'))) {
+      return norm(c);
+    }
   }
   return null;
 }
@@ -69,11 +92,16 @@ function resolveHome() {
 function toolchain() {
   const home = resolveHome();
   if (!home) return null;
-  return {
-    home: home,
-    gcc: home + '/AI_Module_GCC/arm_gcc_10/bin/arm-none-eabi-gcc.exe',
-    target: home + '/AI_Module_GCC/MC_902P/AT32Gcc'
-  };
+  const target = home + '/AI_Module_GCC/MC_902P/AT32Gcc';
+  const bundled = home + '/AI_Module_GCC/arm_gcc_10/bin/arm-none-eabi-gcc' + (IS_WIN ? '.exe' : '');
+  let gcc;
+  if (IS_WIN && fs.existsSync(bundled)) {
+    gcc = bundled;
+  } else {
+    const p = which('arm-none-eabi-gcc');
+    gcc = p ? norm(p) : 'arm-none-eabi-gcc';
+  }
+  return { home: home, gcc: gcc, target: target };
 }
 
 function getTerminal() {
@@ -91,34 +119,38 @@ function scaffold(root, tc) {
   ['.vscode', 'src', 'tools'].forEach(d =>
     fs.mkdirSync(path.join(root, d), { recursive: true }));
 
+  const buildTask = {
+    label: 'build',
+    type: 'shell',
+    command: PY,
+    args: ['${workspaceFolder}/tools/build.py', '-s', '${file}'],
+    options: { cwd: '${workspaceFolder}' },
+    group: { kind: 'build', isDefault: true },
+    problemMatcher: { base: '$gcc', fileLocation: ['absolute'] },
+    presentation: { reveal: 'always', clear: true }
+  };
+
+  const flashTask = {
+    label: 'flash',
+    type: 'shell',
+    command: PY,
+    args: ['${workspaceFolder}/tools/build.py', '-s', '${file}',
+      '-f', '${input:target}', '-n', '${input:progname}'],
+    options: { cwd: '${workspaceFolder}' },
+    problemMatcher: [],
+    presentation: { reveal: 'always', clear: true }
+  };
+
   writeJson(path.join(root, '.vscode', 'tasks.json'), {
     version: '2.0.0',
-    tasks: [
-      {
-        label: 'build',
-        type: 'shell',
-        command: 'python',
-        args: ['${workspaceFolder}/tools/build.py', '-s', '${file}'],
-        options: { cwd: '${workspaceFolder}' },
-        group: { kind: 'build', isDefault: true },
-        problemMatcher: { base: '$gcc', fileLocation: ['absolute'] },
-        presentation: { reveal: 'always', clear: true }
-      },
-      {
-        label: 'flash',
-        type: 'shell',
-        command: 'powershell',
-        args: ['-NoProfile', '-Command',
-          "$d='${input:drive}'; $s='${workspaceFolder}/out/Run.bin'; " +
-          "$n='${input:progname}'; Copy-Item $s ($d + ':/' + $n + '.bin') -Force; " +
-          "Write-Host ('OK -> ' + $d + ':/' + $n + '.bin')"],
-        dependsOn: 'build',
-        problemMatcher: [],
-        presentation: { reveal: 'always', clear: true }
-      }
-    ],
+    tasks: [buildTask, flashTask],
     inputs: [
-      { id: 'drive', type: 'promptString', description: '控制器盘符（如 E）', default: 'E' },
+      {
+        id: 'target',
+        type: 'promptString',
+        description: IS_WIN ? '控制器盘符（如 E）' : '控制器 U 盘挂载点（如 /media/you/WHALES）',
+        default: IS_WIN ? 'E' : '/media'
+      },
       { id: 'progname', type: 'promptString', description: '程序名', default: 'RunA' }
     ]
   });
@@ -144,7 +176,7 @@ function scaffold(root, tc) {
     'code-runner.ignoreSelection': true,
     'code-runner.preserveFocus': false,
     'code-runner.executorMap': {
-      c: 'python "$workspaceRoot/tools/build.py" -s "$fullFileName"'
+      c: PY + ' "$workspaceRoot/tools/build.py" -s "$fullFileName"'
     },
     'files.associations': { '*.h': 'c' },
     'editor.formatOnSave': false,
@@ -153,7 +185,8 @@ function scaffold(root, tc) {
     'search.exclude': { '**/out': true }
   };
 
-  const localClangd = path.join(os.homedir(), '.mc102', 'bin', 'clangd.exe');
+  const localClangd = path.join(os.homedir(), '.mc102', 'bin',
+    IS_WIN ? 'clangd.exe' : 'clangd');
   if (fs.existsSync(localClangd)) {
     settings['clangd.path'] = norm(localClangd);
   }
@@ -196,8 +229,8 @@ async function newProject() {
   if (!tc) {
     const open = '打开设置';
     const act = await vscode.window.showErrorMessage(
-      '找不到 WhalesBot Block Studio。请先安装它，或设置 mc102.toolchainPath。',
-      open);
+      '找不到 WhalesBot Block Studio 资产目录（需含 AI_Module_GCC/MC_902P/AT32Gcc/libpw.a）。' +
+      '请设置 mc102.toolchainPath 或环境变量 MC102_HOME。', open);
     if (act === open) {
       vscode.commands.executeCommand('workbench.action.openSettings', 'mc102.toolchainPath');
     }
@@ -293,24 +326,24 @@ async function build(flash) {
 
   let args = ' -s "' + file + '"';
   if (flash) {
-    const drive = await vscode.window.showInputBox({
+    const target = await vscode.window.showInputBox({
       title: '烧写到 U 盘',
-      prompt: '控制器盘符（如 E，不带冒号）',
-      value: 'E'
+      prompt: IS_WIN ? '控制器盘符（如 E，不带冒号）' : '控制器 U 盘挂载点',
+      value: IS_WIN ? 'E' : '/media/' + (process.env.USER || 'user') + '/WHALES'
     });
-    if (!drive) return;
+    if (!target) return;
     const prog = await vscode.window.showInputBox({
       title: '烧写到 U 盘',
       prompt: '程序名（控制器文件菜单里显示的名字）',
       value: 'RunA'
     });
     if (!prog) return;
-    args += ' -f ' + drive.trim().replace(':', '') + ' -n "' + prog + '"';
+    args += ' -f "' + target.trim() + '" -n "' + prog + '"';
   }
 
   const t = getTerminal();
   t.show(true);
-  t.sendText('python "' + path.join(root, 'tools', 'build.py') + '"' + args);
+  t.sendText(PY + ' "' + path.join(root, 'tools', 'build.py') + '"' + args);
 }
 
 function activate(context) {

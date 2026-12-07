@@ -2,7 +2,7 @@
   "name": "mc102-tools",
   "displayName": "MC102 Tools",
   "description": "WhalesBot MC102 项目：一键新建、编译、烧写",
-  "version": "1.1.4",
+  "version": "1.2.0",
   "publisher": "mc102-tools",
   "engines": {
     "vscode": "^1.75.0"
