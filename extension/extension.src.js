@@ -140,14 +140,8 @@ function scaffold(root, tc) {
   });
 
   const settings = {
-    'C_Cpp.intelliSenseEngine': 'default',
-    'C_Cpp.errorSquiggles': 'enabled',
-    'clangd.enable': false,
+    'clangd.enable': true,
     'clangd.detectExtensionConflicts': false,
-    'C_Cpp.default.compilerPath': tc.gcc,
-    'C_Cpp.default.intelliSenseMode': 'gcc-arm',
-    'C_Cpp.default.cStandard': 'gnu11',
-    'C_Cpp.default.defines': ['DEBUG', 'STM32', 'STM32F1', 'STM32F101VETx'],
     'clangd.arguments': [
       '--query-driver=' + tc.gcc,
       '--compile-commands-dir=${workspaceFolder}',

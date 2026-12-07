@@ -20,8 +20,10 @@ MC102 官方只提供积木界面。本工具复用其自带的 ARM 工具链，
 
 可选：
 
-- [clangd 扩展](https://marketplace.visualstudio.com/items?itemName=llvm-vs-code-extensions.vscode-clangd) + [LLVM](https://github.com/llvm/llvm-project/releases) —— 代码补全与静态检查
+- [clangd 扩展](https://marketplace.visualstudio.com/items?itemName=llvm-vs-code-extensions.vscode-clangd) + [LLVM](https://github.com/llvm/llvm-project/releases) —— 代码补全与静态检查（**推荐**）
 - Code Runner 扩展 —— `Ctrl+Alt+N` 一键编译
+
+> **clangd 与 MS C/C++ 扩展不能共存。** clangd 的 `detectExtensionConflicts` 检测到 `ms-vscode.cpptools` 会把自己关掉。要用补全请先卸载 C/C++ 扩展（含 `cpptools-extension-pack`）。
 
 ---
 
@@ -32,7 +34,7 @@ MC102 官方只提供积木界面。本工具复用其自带的 ARM 工具链，
 从 [Releases](../../releases) 下载最新的 `mc102-tools-x.y.z.vsix`，然后任选一种：
 
 ```powershell
-code --install-extension mc102-tools-1.1.0.vsix --force
+code --install-extension mc102-tools-1.1.3.vsix --force
 ```
 
 或 VS Code 里：`Ctrl+Shift+P` → `Extensions: Install from VSIX...` → 选文件。
@@ -163,25 +165,23 @@ MC102 的官方 IDE 在编译时执行 `pymake.py`，流程是：
 脚本会自动 `pip install`。若失败，手动执行 `python -m pip install pyzipper`。
 
 **没有代码补全**
-默认用 MS C/C++ 扩展提供补全（`C_Cpp.intelliSenseEngine: default`），clangd 在本项目里显式关闭，避免两个语言服务器打架。
+默认用 clangd（`clangd.enable: true`、`clangd.detectExtensionConflicts: false`）。检查：
 
-确认这几点：
+1. 装了 `llvm-vs-code-extensions.vscode-clangd`
+2. **卸载了** `ms-vscode.cpptools` 和 `ms-vscode.cpptools-extension-pack`
+3. 项目根目录有 `.vscode/settings.json` 和 `compile_commands.json`
+4. `Ctrl+Shift+P` → `clangd: Show logs`，看是否报 `clangd not found`
+5. 状态栏出现 `clangd: idle` 或 `indexing` 才算跑起来
+6. 索引文件会落在 `~/.cache/clangd/index/`（Linux/macOS）或 `%LOCALAPPDATA%\clangd\index\`（Windows）
 
-1. 装了 `ms-vscode.cpptools` 扩展
-2. 项目根目录有 `.vscode/c_cpp_properties.json`
-3. 右下角状态栏出现 `Win32` 或 `{}` 图标
-4. `Ctrl+Shift+P` → `C/C++: Log Diagnostics`，看头文件是否解析到
-
-**想改用 clangd**：它有个 `detectExtensionConflicts` 机制，检测到 C/C++ 扩展就会把自己关掉。所以要：
+**改回 MS C/C++ 扩展**：卸载 clangd，然后：
 
 ```jsonc
 // .vscode/settings.json
-"clangd.enable": true,
-"clangd.detectExtensionConflicts": false,
-"C_Cpp.intelliSenseEngine": "disabled"
+"C_Cpp.intelliSenseEngine": "default"
 ```
 
-并且**卸载或禁用** `ms-vscode.cpptools`，然后 `Ctrl+Shift+P` → `clangd: Restart language server`。状态栏出现 `clangd: idle` 才算成功。
+并把 `clangd.enable` 设为 `false`，否则两个语言服务器会同时运行、补全项重复。
 
 **编译报错 `multiple definition of 'user_main'`**
 `libpw.a` 里自带一个 `user_main.o`，链接时必须剔除。`cli/builder.py` 已处理；如果你改过链接列表，注意排除它。
@@ -204,7 +204,7 @@ docs/               工具链逆向分析
 python scripts/build_extension.py      # -> dist/mc102-tools-x.y.z.vsix
 ```
 
-`extension/src.js` 里的 `__BUILDER_PY__` 会被替换成 `cli/builder.py` 的内容，所以改构建逻辑只需要改一个地方。
+`extension/extension.src.js` 里的 `__BUILDER_PY__` 会被替换成 `cli/builder.py` 的内容，所以改构建逻辑只需要改一个地方。
 
 ---
 
