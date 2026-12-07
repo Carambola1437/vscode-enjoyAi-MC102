@@ -1,0 +1,64 @@
+{
+  "name": "mc102-tools",
+  "displayName": "MC102 Tools",
+  "description": "WhalesBot MC102 项目：一键新建、编译、烧写",
+  "version": "1.1.0",
+  "publisher": "mc102-tools",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "mc102",
+    "whalesbot",
+    "embedded",
+    "arm"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "MC102",
+      "properties": {
+        "mc102.toolchainPath": {
+          "type": "string",
+          "default": "",
+          "description": "WhalesBot Block Studio 安装目录。留空则自动检测（C:\\WhalesBot\\Block Studio 等）。"
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "mc102.newProject",
+        "title": "新建项目",
+        "category": "MC102"
+      },
+      {
+        "command": "mc102.build",
+        "title": "编译当前文件",
+        "category": "MC102"
+      },
+      {
+        "command": "mc102.flash",
+        "title": "编译并烧写到 U 盘",
+        "category": "MC102"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "mc102.build",
+          "when": "editorLangId == c"
+        },
+        {
+          "command": "mc102.flash",
+          "when": "editorLangId == c"
+        }
+      ]
+    }
+  }
+}
