@@ -140,7 +140,10 @@ function scaffold(root, tc) {
   });
 
   const settings = {
-    'C_Cpp.intelliSenseEngine': 'disabled',
+    'C_Cpp.intelliSenseEngine': 'default',
+    'C_Cpp.errorSquiggles': 'enabled',
+    'clangd.enable': false,
+    'clangd.detectExtensionConflicts': false,
     'C_Cpp.default.compilerPath': tc.gcc,
     'C_Cpp.default.intelliSenseMode': 'gcc-arm',
     'C_Cpp.default.cStandard': 'gnu11',

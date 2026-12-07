@@ -163,10 +163,25 @@ MC102 的官方 IDE 在编译时执行 `pymake.py`，流程是：
 脚本会自动 `pip install`。若失败，手动执行 `python -m pip install pyzipper`。
 
 **没有代码补全**
-1. 确认装了 clangd 扩展
-2. `Ctrl+Shift+P` → `clangd: Restart language server`
-3. 确认 `compile_commands.json` 在项目根目录（首次编译后生成）
-4. 看 `Ctrl+Shift+P` → `clangd: Open log` 的报错
+默认用 MS C/C++ 扩展提供补全（`C_Cpp.intelliSenseEngine: default`），clangd 在本项目里显式关闭，避免两个语言服务器打架。
+
+确认这几点：
+
+1. 装了 `ms-vscode.cpptools` 扩展
+2. 项目根目录有 `.vscode/c_cpp_properties.json`
+3. 右下角状态栏出现 `Win32` 或 `{}` 图标
+4. `Ctrl+Shift+P` → `C/C++: Log Diagnostics`，看头文件是否解析到
+
+**想改用 clangd**：它有个 `detectExtensionConflicts` 机制，检测到 C/C++ 扩展就会把自己关掉。所以要：
+
+```jsonc
+// .vscode/settings.json
+"clangd.enable": true,
+"clangd.detectExtensionConflicts": false,
+"C_Cpp.intelliSenseEngine": "disabled"
+```
+
+并且**卸载或禁用** `ms-vscode.cpptools`，然后 `Ctrl+Shift+P` → `clangd: Restart language server`。状态栏出现 `clangd: idle` 才算成功。
 
 **编译报错 `multiple definition of 'user_main'`**
 `libpw.a` 里自带一个 `user_main.o`，链接时必须剔除。`cli/builder.py` 已处理；如果你改过链接列表，注意排除它。
