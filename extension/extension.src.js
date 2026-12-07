@@ -91,22 +91,6 @@ function scaffold(root, tc) {
   ['.vscode', 'src', 'tools'].forEach(d =>
     fs.mkdirSync(path.join(root, d), { recursive: true }));
 
-  const includes = ['${workspaceFolder}/src'].concat(
-    INCLUDES.map(i => tc.target + '/' + i));
-
-  writeJson(path.join(root, '.vscode', 'c_cpp_properties.json'), {
-    version: 4,
-    configurations: [{
-      name: 'MC102 (AT32F403A)',
-      compilerPath: tc.gcc,
-      intelliSenseMode: 'gcc-arm',
-      cStandard: 'gnu11',
-      cppStandard: 'gnu++14',
-      defines: ['DEBUG', 'STM32', 'STM32F1', 'STM32F101VETx'],
-      includePath: includes
-    }]
-  });
-
   writeJson(path.join(root, '.vscode', 'tasks.json'), {
     version: '2.0.0',
     tasks: [
@@ -181,7 +165,10 @@ function scaffold(root, tc) {
       'llvm-vs-code-extensions.vscode-clangd',
       'formulahendry.code-runner'
     ],
-    unwantedRecommendations: ['ms-vscode.cpptools']
+    unwantedRecommendations: [
+      'ms-vscode.cpptools',
+      'ms-vscode.cpptools-extension-pack'
+    ]
   });
 
   const cc = [tc.gcc, path.join(root, 'src', 'user_main.c'),
