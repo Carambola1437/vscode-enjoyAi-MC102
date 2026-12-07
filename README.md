@@ -34,7 +34,7 @@ MC102 官方只提供积木界面。本工具复用其自带的 ARM 工具链，
 从 [Releases](../../releases) 下载最新的 `mc102-tools-x.y.z.vsix`，然后任选一种：
 
 ```powershell
-code --install-extension mc102-tools-1.1.3.vsix --force
+code --install-extension mc102-tools-1.1.4.vsix --force
 ```
 
 或 VS Code 里：`Ctrl+Shift+P` → `Extensions: Install from VSIX...` → 选文件。
@@ -165,23 +165,16 @@ MC102 的官方 IDE 在编译时执行 `pymake.py`，流程是：
 脚本会自动 `pip install`。若失败，手动执行 `python -m pip install pyzipper`。
 
 **没有代码补全**
-默认用 clangd（`clangd.enable: true`、`clangd.detectExtensionConflicts: false`）。检查：
+本项目只用 clangd（`clangd.enable: true`、`clangd.detectExtensionConflicts: false`），不依赖 MS C/C++ 扩展。逐条检查：
 
 1. 装了 `llvm-vs-code-extensions.vscode-clangd`
-2. **卸载了** `ms-vscode.cpptools` 和 `ms-vscode.cpptools-extension-pack`
-3. 项目根目录有 `.vscode/settings.json` 和 `compile_commands.json`
+2. **没有** `ms-vscode.cpptools` / `cpptools-extension-pack`（两者会让 clangd 自动停用）
+3. 项目根目录有 `.vscode/settings.json`、`.clangd`、`compile_commands.json`
 4. `Ctrl+Shift+P` → `clangd: Show logs`，看是否报 `clangd not found`
 5. 状态栏出现 `clangd: idle` 或 `indexing` 才算跑起来
-6. 索引文件会落在 `~/.cache/clangd/index/`（Linux/macOS）或 `%LOCALAPPDATA%\clangd\index\`（Windows）
+6. 索引落在 `%LOCALAPPDATA%\clangd\index\`（Windows）或 `~/.cache/clangd/index/`
 
-**改回 MS C/C++ 扩展**：卸载 clangd，然后：
-
-```jsonc
-// .vscode/settings.json
-"C_Cpp.intelliSenseEngine": "default"
-```
-
-并把 `clangd.enable` 设为 `false`，否则两个语言服务器会同时运行、补全项重复。
+`clangd.path` 指向 `~/.mc102/bin/clangd.exe`；若装了 LLVM，可删掉这行让它走 PATH。
 
 **编译报错 `multiple definition of 'user_main'`**
 `libpw.a` 里自带一个 `user_main.o`，链接时必须剔除。`cli/builder.py` 已处理；如果你改过链接列表，注意排除它。
