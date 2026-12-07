@@ -294,4 +294,8 @@ python scripts/build_extension.py      # -> dist/mc102-tools-x.y.z.vsix
 
 ## 免责声明
 
-非官方工具，与 WhalesBot 无关。修改固件有风险，自行承担。仓库不含任何 WhalesBot 二进制文件。
+非官方工具，与 WhalesBot 无关。修改固件有风险，自行承担。仓库不含任何 WhalesBot 二进制文件（`libpw.a`、`arm_gcc_10` 等一律由使用者从官方安装包中取得）。
+
+## 许可证
+
+[GPL-3.0](LICENSE)
