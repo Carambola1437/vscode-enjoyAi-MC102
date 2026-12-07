@@ -29,6 +29,70 @@ MC102 官方只提供积木界面。本工具复用其自带的 ARM 工具链，
 
 ---
 
+## 用到的 Block Studio 文件
+
+**本仓库不含任何 WhalesBot 二进制文件。** 下列文件全部需要从官方 Block Studio 安装包中取得：Windows 装好后自动定位，Linux 用户请自行下载官方安装包并拷贝所需部分（见 [Linux](#linux)）。
+
+### 1. 项目资产（约 15 MB）
+
+路径相对于 Block Studio 安装目录：
+
+| 路径 | 内容 | 用途 |
+|---|---|---|
+| `AI_Module_GCC/MC_902P/AT32Gcc/libpw.a` | 12 MB，AES 加密 ZIP | 驱动库。解开得到 83 个 `.o`（电机/舵机/传感器/LCD/寻线/启动代码） |
+| `AI_Module_GCC/MC_902P/AT32Gcc/linkscript/stm32_flash.ld` | 5 KB | 链接脚本，代码段起点 `0x0800D000` |
+| `AI_Module_GCC/MC_902P/AT32Gcc/Inc/user/` | 1 个头文件 | `whalesbot.h`，用户 API 总入口 |
+| `AI_Module_GCC/MC_902P/AT32Gcc/Inc/control/` | 45 个头文件 | 驱动 API 声明 |
+| `AI_Module_GCC/MC_902P/AT32Gcc/Inc/externlib/` | 7 个头文件 | `Goline.h` 等扩展库 |
+| `AI_Module_GCC/MC_902P/AT32Gcc/STM32_Stdlib/CMSIS/CM3/DeviceSupport/ST/STM32F10x/` | 35 个头文件 | CMSIS 器件寄存器定义 |
+| `AI_Module_GCC/MC_902P/AT32Gcc/STM32_Stdlib/CMSIS/CM3/CoreSupport/` | 2 个头文件 | Cortex-M3 内核接口 |
+| `AI_Module_GCC/MC_902P/AT32Gcc/STM32_Stdlib/STM32F10x_StdPeriph_Driver/inc/` | 23 个头文件 | 标准外设库 |
+| `AI_Module_GCC/MC_902P/AT32Gcc/STM32_Stdlib/FreeRTOS/inc/` | 16 个头文件 | FreeRTOS 类型定义 |
+
+共 **129 个头文件，约 2.4 MB**。这 8 条 `-I` 搜索路径写死在 `cli/builder.py` 和 `extension/extension.src.js` 里，缺一个目录编译或补全就会报错。
+
+### 2. 编译器
+
+**Windows**：`AI_Module_GCC/arm_gcc_10/` 整个目录（298 MB / 2240 个文件）。实际调用到的关键文件：
+
+```
+bin/arm-none-eabi-gcc.exe          编译 + 链接（内部再调 as / ld / collect2）
+bin/arm-none-eabi-objcopy.exe      生成 Run.bin
+bin/arm-none-eabi-size.exe         打印尺寸
+
+lib/gcc/arm-none-eabi/10.3.1/thumb/v7-m/nofp/libgcc.a
+arm-none-eabi/lib/thumb/v7-m/nofp/libc.a
+arm-none-eabi/lib/thumb/v7-m/nofp/libm.a
+arm-none-eabi/lib/thumb/v7-m/nofp/libnosys.a
+arm-none-eabi/lib/thumb/v7-m/nofp/nano.specs
+arm-none-eabi/lib/thumb/v7-m/nofp/nosys.specs
+lib/gcc/arm-none-eabi/10.3.1/include/      内建头（stdint.h 等）
+```
+
+> 上面是 `-mcpu=cortex-m3 -mthumb -mfloat-abi=soft` 时 `gcc -print-file-name=...` 返回的实际路径。编译器自带多级 multilib，直接整目录拷贝最省事。
+
+**Linux**：**不要**用这个 Windows 工具链（`.exe` 跑不起来）。改用系统 `gcc-arm-none-eabi`；Block Studio 目录里只需第 1 节的资产。
+
+### 3. 不用的部分
+
+- `AT32Gcc/Src/`、`AT32Gcc/Startup/`、`AT32Gcc/Debug/` —— 源码已预编译进 `libpw.a`，`.o` 里包含 `Startup/startup_stm32f10x_hd.o`
+- `MC_902P/pybuilder/`、`MC_902P/python/`、`firmwares/`、`python/`、`audio/`、`translations/`
+- Qt 主程序 exe / dll / 插件 / 图标
+
+Block Studio 安装目录总计约 676 MB，本项目实际只用约 15 MB 资产 + 编译器。
+
+### 4. 构建时自动生成（不要提交，也不要从别处获取）
+
+```
+lib.a                      libpw.a 的解密中间产物
+out/*.o  out/objects.list  解包出的对象与链接清单
+out/AT32Gcc.elf/.map       链接产物
+out/Run.bin                最终固件
+compile_commands.json      由构建脚本重写，供 clangd 使用
+```
+
+---
+
 ## 安装
 
 ### 1. 装扩展
@@ -58,20 +122,28 @@ code --install-extension mc102-tools-1.2.0.vsix --force
 
 Block Studio 只有 Windows 版，所以 Linux 上要**手动凑齐两样东西**：资产目录 + 交叉编译器。
 
+> 官方没有 Linux 版，**本仓库也不会分发这些文件**。请自行下载 Block Studio 官方安装包，或从已安装的 Windows 机器上拷贝；只取 [用到的 Block Studio 文件](#用到的-block-studio-文件) 第 1 节列出的部分即可。
+
 ### 1. 搬资产目录
 
-从任意一台装了 Block Studio 的 Windows 机器复制整个安装目录（约 12 MB 有效，含 `libpw.a` 与头文件）到 Linux：
+从 Windows 安装目录（或自行下载的官方安装包）中，只拷贝下面两个子树，保留相对路径：
 
 ```bash
-# Windows 侧打包
-scp -r "C:/WhalesBot/Block Studio" user@linux:/tmp/bs
+# Windows 侧打包（约 15 MB，而不是整个 676 MB 安装目录）
+cd "C:/WhalesBot/Block Studio"
+tar czf bs-assets.tgz \
+  AI_Module_GCC/MC_902P/AT32Gcc/libpw.a \
+  AI_Module_GCC/MC_902P/AT32Gcc/linkscript \
+  AI_Module_GCC/MC_902P/AT32Gcc/Inc \
+  AI_Module_GCC/MC_902P/AT32Gcc/STM32_Stdlib
+scp bs-assets.tgz user@linux:/tmp/
 
 # Linux 侧放置
 sudo mkdir -p /opt/whalesbot
-sudo cp -r /tmp/bs/* /opt/whalesbot/
+sudo tar xzf /tmp/bs-assets.tgz -C /opt/whalesbot
 ```
 
-目录必须包含 `AI_Module_GCC/MC_902P/AT32Gcc/libpw.a`。放在 `/opt/whalesbot`、`/opt/WhalesBot`、`/usr/local/whalesbot`、`~/whalesbot` 任一处都能自动识别；否则：
+解压后目录必须包含 `AI_Module_GCC/MC_902P/AT32Gcc/libpw.a`。放在 `/opt/whalesbot`、`/opt/WhalesBot`、`/usr/local/whalesbot`、`~/whalesbot` 任一处都能自动识别；否则：
 
 ```bash
 export MC102_HOME=/你的/路径           # 写进 ~/.bashrc 长期生效
